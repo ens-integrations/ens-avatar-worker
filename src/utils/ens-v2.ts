@@ -10,7 +10,7 @@ const deployments: Record<number, { registry: Address; helper: Address; verifier
     registry: "0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2",
     helper: "0x46AE127D14683Ac74eF151e46ae2117A1A25C676",
     verifier: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
-    wrapper: "0xCF3Edb3f5501DE63B57254D910b6782eE370039B",
+    wrapper: "0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888",
   },
   11155111: {
     registry: "0x8883AD83d864B980E4E59616064435a3E4e13Da0",

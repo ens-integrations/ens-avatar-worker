@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   factoryOwner: undefined as Address | undefined,
   hcaAddress: "0x2222222222222222222222222222222222222222" as Address,
   v1Mirror: false,
+  wrapperImplementation: "0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC" as Address,
   mirrorExpired: false,
   wrappedName: "alice.eth",
 }));
@@ -51,17 +52,17 @@ vi.mock("@/utils/chains", async (original) => {
 const signer = privateKeyToAccount(`0x${"11".repeat(32)}`);
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 const verifierAbi = parseAbi(["function verifyContract(address proxy) view returns (address)"]);
-const imageUrl = (kind: "avatar" | "header", name = "alice.eth") =>
-  `https://avatar-upload-staging.ens-cf.workers.dev/sepolia/${name}${kind === "header" ? "/h" : ""}`;
+const imageUrl = (kind: "avatar" | "header", name = "alice.eth", network = "sepolia") =>
+  `https://avatar-upload-staging.ens-cf.workers.dev/${network}/${name}${kind === "header" ? "/h" : ""}`;
 const hcaCalls = () => vi.mocked(readContract).mock.calls.filter(([, { functionName }]) =>
   ["authorizedOwnerOf", "owner", "accountId", "verifyContract"].includes(functionName));
-const upload = async (kind: "avatar" | "header", name = "alice.eth") => {
+const upload = async (kind: "avatar" | "header", name = "alice.eth", network = "sepolia") => {
   const expiry = (Date.now() + 60_000).toString();
   const sig = await signer.signTypedData({
     ...typedDataParameters,
     message: { upload: kind, expiry, name, hash: sha256(jpeg).slice(2) },
   });
-  return app.fetch(new Request(imageUrl(kind, name), {
+  return app.fetch(new Request(imageUrl(kind, name, network), {
     method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       expiry, sig, unverifiedAddress: signer.address,
@@ -78,7 +79,7 @@ beforeEach(async () => {
     v2Status: 1, v2Owner: zeroAddress, v2Expired: false, v2Untouched: false,
     hcaRpcFailure: false, factoryOwner: undefined,
     hcaAddress: "0x2222222222222222222222222222222222222222",
-    v1Mirror: false, mirrorExpired: false,
+    v1Mirror: false, wrapperImplementation: "0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC", mirrorExpired: false,
     wrappedName: "alice.eth",
   });
   vi.mocked(readContract).mockReset();
@@ -108,7 +109,7 @@ beforeEach(async () => {
       case "accountId": return state.accountId;
       case "verifyContract": {
         if (parameters.args?.[0] !== "0x5555555555555555555555555555555555555555") return state.implementation;
-        if (state.v1Mirror) return "0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC";
+        if (state.v1Mirror) return state.wrapperImplementation;
         throw new ContractFunctionExecutionError(new ContractFunctionRevertedError({
           abi: verifierAbi,
           functionName: "verifyContract",
@@ -253,6 +254,16 @@ describe("legacy uploads for HCA-owned names", () => {
     state.nameOwner = signer.address;
     state.v1Mirror = true;
     expect((await upload("avatar", name)).status).toBe(200);
+  });
+
+  test("retains V1 ownership of a mirrored child on mainnet", async () => {
+    state.v2Status = 2;
+    state.v2Owner = "0x3333333333333333333333333333333333333333";
+    state.nameOwner = signer.address;
+    state.v1Mirror = true;
+    state.wrapperImplementation = "0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888";
+    expect((await upload("avatar", "bob.alice.eth", "mainnet")).status).toBe(200);
+    expect((await env.AVATAR_BUCKET.list()).objects.map(object => object.key)).toEqual(["mainnet/registered/bob.alice.eth"]);
   });
 
   test.each(["avatar", "header"] as const)("handles a non-proxy registry during %s preupload and lookup", async (kind) => {
